@@ -1,24 +1,69 @@
-# README
+# Rails Transactional Bank — Concurrency Experiment
 
-This README would normally document whatever steps are necessary to get the
-application up and running.
+このリポジトリは、Rails を学び
+**「並行実行があると Web アプリはどこで破綻するのか」**  
+を理解するために作った小さな実験プロジェクトです。
 
-Things you may want to cover:
+Rails + ActiveRecord の `transaction` やロックを使いながら、  
+実際にレースコンディションを起こし、ログで挙動を確認しています。
 
-* Ruby version
+---
 
-* System dependencies
+## 🎯 この実験をやった目的
+- トランザクションを使っても “読み取りのタイミング” がズレると不整合が起きると知りたかった  
+- 「残高チェック」はどの段階でやるべきかを理解したかった  
+- `lock.find`（DB ロック）の役割を自分の目で確認したかった  
+- Web アプリは 1 リクエストずつ順番に動くと思っていたが、実際はそうではないことを体で理解したかった  
 
-* Configuration
+---
 
-* Database creation
+## 🧪 実際に起きたこと
 
-* Database initialization
+### ❌ ロックなしだと不整合が発生
+- 2つのリクエストが同時に **古い残高（1000/0）を読む**  
+- そのまま2つとも引き落とし処理が進む  
+- 結果として **200 / 800** という本来あり得ない世界が発生した  
 
-* How to run the test suite
+Rails のコードは正しくても、読み取りが同時だと壊れるという体験。
 
-* Services (job queues, cache servers, search engines, etc.)
+---
 
-* Deployment instructions
+### ✅ `lock.find` を入れると整合性が保たれる
+- `SELECT ... FOR UPDATE` が実行されて、先に来たほうが終わるまで次が待つ  
+- その後に2つ目のリクエストが動くので、不整合が発生しなくなる  
+- 残高不足時は例外でロールバックされるのも確認できた  
 
-* ...
+「ロックってこういう動きをするのか…」と理解できたポイント。
+
+---
+
+## 🔍 学びとして残った点
+- `transaction` だけでは防げないパターンがある  
+- schema（DB の定義）だけでは動的な整合性は守れない  
+- **“読む瞬間のズレ” がレースコンディションの正体**  
+- 不変条件（残高 >= 0）はアプリ側で保証しないと壊れる  
+
+---
+
+## 📁 ディレクトリ構成の概要
+- `transfers_controller.rb` — 送金処理のメイン  
+- `invariants.md` — 自分なりにまとめた不変条件のメモ  
+- `routes.rb` — エンドポイント  
+
+---
+
+## 🚀 今後やってみたいこと
+- Service 層を作って controller からロジックを分離していく  
+- RSpec を使って同時実行のテストを書いてみる  
+- 不変条件をコントローラ以外でどう保証するかを設計してみる  
+- Docker 化（必要になったら）  
+
+---
+
+## 🎓 まとめ
+このプロジェクトは Rails の機能を覚えるためというより、  
+**「Web アプリが壊れる瞬間を自分の目で見て理解する」**  
+ことを目的にしています。
+
+実際にログを見ながらレースコンディションを体験することで、  
+トランザクションやロックの必要性を強く実感しました。
